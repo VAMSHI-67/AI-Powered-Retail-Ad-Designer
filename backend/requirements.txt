@@ -1,0 +1,9 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.3
+pillow==10.4.0
+rembg==2.0.69
+python-multipart==0.0.9
+pydantic==2.9.2
+numpy==2.1.1
+requests>=2.32.0
+onnxruntime==1.23.2
