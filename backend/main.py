@@ -16,7 +16,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from PIL import Image, ImageChops, ImageFilter, ImageColor
-from rembg import remove
 
 ENABLE_SDXL = os.getenv("ENABLE_SDXL", "0") == "1"
 
@@ -73,6 +72,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def _on_startup():
+    print("🔥 FastAPI backend started successfully")
+
+_rembg_session = None
 
 
 class LayoutLayer(BaseModel):
@@ -135,8 +141,18 @@ class LayoutRequest(BaseModel):
 
 @app.post("/api/bg-remove")
 async def bg_remove(file: UploadFile = File(...)):
+    global _rembg_session
     content = await file.read()
-    result = remove(content)
+    try:
+        from rembg import remove, new_session
+
+        if _rembg_session is None:
+            _rembg_session = new_session("u2net")
+        result = remove(content, session=_rembg_session)
+    except Exception as exc:
+        print(f"rembg failed: {exc}")
+        return JSONResponse(status_code=500, content={"error": "background removal unavailable"})
+
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
     tmp.write(result)
     tmp.flush()
