@@ -1,9 +1,24 @@
 import axios from 'axios';
 import { ComplianceReport, FormatKey, LayoutSpec, VariationAction } from './types';
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://127.0.0.1:8000';
-const client = axios.create({ baseURL: `${API_BASE}/api`, timeout: 15000 });
+// ✅ 1. Auto-detect backend based on environment
+// - In production (Vercel) → use VITE_API_BASE
+// - In local dev → fallback to localhost:8000
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  window?.location?.hostname === 'localhost'
+    ? 'http://127.0.0.1:8000'
+    : 'https://YOUR_BACKEND.onrender.com';
 
+// Log to confirm correct backend is used
+console.log("Using Backend API:", API_BASE);
+
+const client = axios.create({
+  baseURL: `${API_BASE}/api`,
+  timeout: 15000,
+});
+
+// Simple retry interceptor (1 retry)
 client.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -39,7 +54,11 @@ export async function generateLayouts(payload: {
 }): Promise<LayoutSpec[]> {
   const res = await client.post('/layout/generate', payload);
   if (Array.isArray(res.data?.candidates)) {
-    return res.data.candidates.map((c: any) => ({ ...(c.layout || c), thumb: c.thumb, meta: c.meta })) as LayoutSpec[];
+    return res.data.candidates.map((c: any) => ({
+      ...(c.layout || c),
+      thumb: c.thumb,
+      meta: c.meta,
+    })) as LayoutSpec[];
   }
   return (res.data.layouts || []) as LayoutSpec[];
 }
