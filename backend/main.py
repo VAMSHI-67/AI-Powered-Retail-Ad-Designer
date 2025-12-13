@@ -10,7 +10,6 @@ from typing import List, Optional, Tuple, Any
 import re
 
 import numpy as np
-import torch
 
 from fastapi import FastAPI, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,32 +18,52 @@ from pydantic import BaseModel
 from PIL import Image, ImageChops, ImageFilter, ImageColor
 from rembg import remove
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-try:
-    from diffusers import StableDiffusionXLControlNetPipeline, ControlNetModel, AutoencoderKL, EulerAncestralDiscreteScheduler
-    from controlnet_aux import ZoeDepth, HEDdetector
+ENABLE_SDXL = os.getenv("ENABLE_SDXL", "0") == "1"
 
-    dtype = torch.float16 if DEVICE == "cuda" else torch.float32
-    VAE = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=dtype)
-    CN = ControlNetModel.from_pretrained("diffusers/controlnet-zoe-depth-sdxl-1.0", torch_dtype=dtype)
-    PIPE = StableDiffusionXLControlNetPipeline.from_pretrained(
-        "stabilityai/stable-diffusion-xl-base-1.0",
-        controlnet=CN,
-        vae=VAE,
-        torch_dtype=dtype,
-    ).to(DEVICE)
-    PIPE.scheduler = EulerAncestralDiscreteScheduler.from_config(PIPE.scheduler.config)
-    zoe = ZoeDepth.from_pretrained("lllyasviel/Annotators")
-    hed = HEDdetector.from_pretrained("lllyasviel/Annotators")
-    SDXL_AVAILABLE = True
-except Exception:
-    PIPE = None
-    zoe = None
-    hed = None
-    SDXL_AVAILABLE = False
+torch = None
+DEVICE = "cpu"
+PIPE = None
+CN = None
+VAE = None
+zoe = None
+hed = None
+SDXL_AVAILABLE = False
+
+if ENABLE_SDXL:
+    try:
+        import torch as _torch
+
+        torch = _torch
+        DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+        from diffusers import StableDiffusionXLControlNetPipeline, ControlNetModel, AutoencoderKL, EulerAncestralDiscreteScheduler
+        from controlnet_aux import ZoeDepth, HEDdetector
+
+        dtype = torch.float16 if DEVICE == "cuda" else torch.float32
+        VAE = AutoencoderKL.from_pretrained("madebyollin/sdxl-vae-fp16-fix", torch_dtype=dtype)
+        CN = ControlNetModel.from_pretrained("diffusers/controlnet-zoe-depth-sdxl-1.0", torch_dtype=dtype)
+        PIPE = StableDiffusionXLControlNetPipeline.from_pretrained(
+            "stabilityai/stable-diffusion-xl-base-1.0",
+            controlnet=CN,
+            vae=VAE,
+            torch_dtype=dtype,
+        ).to(DEVICE)
+        PIPE.scheduler = EulerAncestralDiscreteScheduler.from_config(PIPE.scheduler.config)
+        zoe = ZoeDepth.from_pretrained("lllyasviel/Annotators")
+        hed = HEDdetector.from_pretrained("lllyasviel/Annotators")
+        SDXL_AVAILABLE = True
+    except Exception as exc:
+        print(f"SDXL disabled (import failure): {exc}")
+        PIPE = None
+        zoe = None
+        hed = None
+        SDXL_AVAILABLE = False
+else:
+    print("SDXL disabled (ENABLE_SDXL=0)")
 
 if SDXL_AVAILABLE:
     print("⚡ SDXL running on CUDA" if DEVICE == "cuda" else "🖥️ SDXL running on CPU")
+
+_inference_mode = torch.inference_mode() if torch else (lambda fn: fn)
 
 app = FastAPI(title="ARC Builder API", version="0.1.0")
 
@@ -486,7 +505,7 @@ def control_image_from_bg(bg_rgb: Image.Image, mode: str = "depth") -> Image.Ima
     return bg_rgb.convert("L")
 
 
-@torch.inference_mode()
+@_inference_mode
 def _palette_bias() -> str:
     palettes = [
         "palette of warm sandstone, soft coral, muted teal",

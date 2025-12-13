@@ -29,6 +29,10 @@ uvicorn main:app --reload --port 8000
 ```
 Install optional tools for better compression: `pngquant`, `mozjpeg` (`cjpeg`).
 
+### Render (no GPU / free tier)
+- SDXL/torch is **off by default**. Deploy with env `ENABLE_SDXL=0` (default) and start command `uvicorn backend.main:app --host 0.0.0.0 --port 10000`.
+- To enable SDXL on a paid/GPU plan, set `ENABLE_SDXL=1` and install a matching PyTorch build for your CPU/GPU (see https://pytorch.org/get-started/locally/). If torch/diffusers import fails, the app will automatically fall back to the planner-only path.
+
 ### Quick PowerShell workflow
 1. `cd backend; python -m venv .venv; . .venv/Scripts/activate; pip install -r requirements.txt`
 2. `uvicorn main:app --reload --port 8000`
